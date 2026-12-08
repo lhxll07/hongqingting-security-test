@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.env
+*.pcap
+*.hive
+phone_data/
+.venv/
