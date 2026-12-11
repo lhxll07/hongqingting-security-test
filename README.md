@@ -85,10 +85,14 @@ sign                   HMAC-SHA256(upload_token, upload_token+begintime+endtime+
 详见 [SECURITY_REPORT.md](SECURITY_REPORT.md)。
 
 - 正常 1km 区域记录可以计入 `getRunDataSummary.php`。
+- 从手机日志提取的真实轨迹（1056m/304s）改时间后上传，汇总从 12.53 → 13.59 公里，确认计入。
+- 10 圈变体记录（10.088km/50.1min）已生成但未上传：测试账号只剩 1.41km 额度，会触发总里程上限。
 - `payload_sign` 目前服务端不校验，`sign` 是唯一实际校验的签名。
 - 重复的 `begintime/endtime` 会返回 `重复记录已丢弃`。
 - 距离字段与轨迹不一致、区域不一致、`ruleid/eventno` 不一致的请求在 API 层均返回 `成功`；汇总异步/限额，需进一步观察。
 - 结论：需要升级，重点在服务端校验，而不是继续加强客户端风控。
+
+轨迹可视化见 [SECURITY_REPORT.md](SECURITY_REPORT.md) 的 2.1/2.2 节。
 
 ## 文件
 
