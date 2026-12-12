@@ -30,7 +30,7 @@ python3 random_lap_test.py --studentno 你的学号 --distance-km 10
 python3 random_lap_test.py --studentno 你的学号 --distance-km 10 --upload
 ```
 
-随机圈以 `--template-log` 指向的真实轨迹位置为模板，每圈只做小幅旋转/平移/抖动；默认模板是 `/tmp/opencode/phone2/run_20261208_191445.log`，可以用 `--template-log` 指定其他日志。
+随机圈以 `--template-log` 指向的真实轨迹位置为模板，每圈只做小幅旋转/平移/抖动；默认模板是 `/tmp/opencode/phone2/run_20261208_191445.log`，可以用 `--template-log` 指定其他日志。日志不在时，可以用 `--template-json` 指定上一次生成的 JSON，或加 `--synthetic` 在之前的位置合成闭合圈。
 
 常用参数：
 
@@ -100,6 +100,7 @@ sign                   HMAC-SHA256(upload_token, upload_token+begintime+endtime+
 - 从手机日志提取的真实轨迹（1056m/304s）改时间后上传，汇总从 12.53 → 13.59 公里，确认计入。
 - 随机 10 圈记录（9.943km/49.5min，速度曲线随机，点位小幅偏移）上传后，汇总从 13.01 → 22.96 公里（+9.95km），确认计入。
 - 同一生成器换随机种子，在第二个测试账号上复测 9.952km/47.7min，汇总同样从 13.01 → 22.96 公里，确认计入。
+- 模板日志/JSON 不可用时，在之前位置合成 50m 半径随机圈，31 圈 10.035km，汇总从 22.96 → 32.99 公里，确认计入。
 - `payload_sign` 目前服务端不校验，`sign` 是唯一实际校验的签名。
 - 重复的 `begintime/endtime` 会返回 `重复记录已丢弃`。
 - 距离字段与轨迹不一致、区域不一致、`ruleid/eventno` 不一致的请求在 API 层均返回 `成功`；汇总异步/限额，需进一步观察。

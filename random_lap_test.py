@@ -107,6 +107,52 @@ def load_template_loop(path, target_m=1000.0):
     return loop
 
 
+def synthetic_template(area_points, rng, center_lat=43.82503, center_lng=87.57808, radius_m=100.0):
+    """日志/JSON 不可用时，在之前真实轨迹的中心生成一个随机闭合圈。"""
+    poly = [(lon, lat) for lat, lon in area_points]
+
+    def inside_margin(lat, lon, margin=6.0):
+        if not point_in_poly(lon, lat, poly):
+            return False
+        for ang in range(0, 360, 45):
+            dlat = margin * math.cos(math.radians(ang)) / 111320.0
+            dlon = margin * math.sin(math.radians(ang)) / (111320.0 * math.cos(math.radians(lat)))
+            if not point_in_poly(lon + dlon, lat + dlat, poly):
+                return False
+        return True
+
+    for radius in (radius_m, 90.0, 80.0, 70.0, 60.0, 50.0, 40.0):
+        ph1, ph2 = rng.uniform(0, 2 * math.pi), rng.uniform(0, 2 * math.pi)
+        loop = []
+        n = 240
+        for i in range(n):
+            th = 2 * math.pi * i / n
+            r = radius * (1 + 0.08 * math.sin(3 * th + ph1) + 0.05 * math.sin(5 * th + ph2))
+            x = r * math.cos(th)
+            y = r * math.sin(th)
+            lat = center_lat + y / 111320.0
+            lon = center_lng + x / (111320.0 * math.cos(math.radians(center_lat)))
+            loop.append((lat, lon))
+        loop.append(loop[0])
+        if all(inside_margin(lat, lon) for lat, lon in loop):
+            print(f"[template] synthetic center={center_lat:.5f},{center_lng:.5f} radius={radius:.0f}m")
+            return loop
+    raise RuntimeError("合成模板放不进区域，请换中心或半径")
+
+
+def load_template_json(path):
+    """从上一次生成的 JSON 里取第一圈作为闭环模板。"""
+    with open(path, encoding="utf-8") as f:
+        d = json.load(f)
+    pts = [p for p in d.get("points", []) if p.get("lap") == 1]
+    if len(pts) < 10:
+        raise RuntimeError(f"模板 JSON 里没有足够的第 1 圈点: {path}")
+    loop = [(p["lat"], p["lng"]) for p in pts]
+    if loop[-1] != loop[0]:
+        loop.append(loop[0])
+    return loop
+
+
 def generate_run(template, area_points, rng, target_m):
     lat_ref, lon_ref = template[0]
     m_per_deg_lon = 111320.0 * math.cos(math.radians(lat_ref))
@@ -265,6 +311,8 @@ def main():
     ap.add_argument("--begin", default="", help="开始时间 'YYYY-MM-DD HH:MM:SS'")
     ap.add_argument("--seed", type=int, default=None, help="随机种子（默认随机）")
     ap.add_argument("--template-log", default=TEMPLATE_LOG, help="真实轨迹日志路径")
+    ap.add_argument("--template-json", default="", help="上一次生成结果的 JSON，取第 1 圈作模板（日志不可用时）")
+    ap.add_argument("--synthetic", action="store_true", help="日志/JSON 都没有时，在之前位置合成一个闭合圈")
     ap.add_argument("--upload", action="store_true", help="真正登录并上传")
     ap.add_argument("--json-out", default="", help="保存生成结果的 JSON 路径")
     args = ap.parse_args()
@@ -295,10 +343,20 @@ def main():
               f"min={plan.get('maleminlimit')} total={plan.get('maletotallimit')} "
               f"max/day={plan.get('mxvldtmsperday')}")
 
-    template = load_template_loop(args.template_log, 1000.0)
-    print(f"[template] {args.template_log} points={len(template)} "
-          f"perimeter={polyline_length([((lon - template[0][1]) * 111320 * math.cos(math.radians(template[0][0])), (lat - template[0][0]) * 111320) for lat, lon in template]):.0f}m "
-          f"start={template[0][0]:.6f},{template[0][1]:.6f}")
+    if args.synthetic:
+        template = synthetic_template(area_points, rng)
+        template_source = "synthetic@previous-location"
+    elif args.template_json:
+        template = load_template_json(args.template_json)
+        template_source = args.template_json
+    else:
+        template = load_template_loop(args.template_log, 1000.0)
+        template_source = args.template_log
+    lat_t, lon_t = template[0]
+    m_lon_t = 111320.0 * math.cos(math.radians(lat_t))
+    perim_t = polyline_length([((lon - lon_t) * m_lon_t, (lat - lat_t) * 111320.0) for lat, lon in template])
+    print(f"[template] {template_source} points={len(template)} "
+          f"perimeter={perim_t:.0f}m start={lat_t:.6f},{lon_t:.6f}")
 
     run = generate_run(template, area_points, rng, args.distance_km * 1000)
     print(f"[gen] laps={run['laps']} loop={run['loop_perimeter_m']:.0f}m "
